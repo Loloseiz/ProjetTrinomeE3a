@@ -6,9 +6,9 @@ def main():
     print("Initial board :")
     print(game_board)
 
-    #game_board.initBoardByPlayers()
+    game_board.initBoardByPlayers()
 
-    print("Que le show commence !!! ")
+    print("Let the show begin !!! ")
     print(game_board)
 
     game_board.runGame()
