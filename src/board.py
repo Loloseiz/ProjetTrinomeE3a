@@ -1,3 +1,5 @@
+import json
+
 class Board:
     """
     7x7 grid for the "Marelle" game
@@ -260,3 +262,26 @@ class Board:
             return True
         else:
             return False
+
+    """Persistence (JSON)"""
+    def save_to_json(self, filepath: str = "board_state.json") -> None:
+        data = {
+            "grid": self.grid
+        }
+        with open(filepath, "w", encoding="utf-8") as f:
+            json.dump(data, f, indent=4)
+
+    def load_from_json(self, filepath: str = "board_state.json") -> None:
+        with open(filepath, "r", encoding="utf-8") as f:
+            data = json.load(f)
+
+        grid = data.get("grid")
+        if (
+            not isinstance(grid, list)
+            or len(grid) != 7
+            or any(not isinstance(row, list) or len(row) != 7 for row in grid)
+            or any(cell not in (-1, 0, 1, 2) for row in grid for cell in row)
+        ):
+            raise ValueError("Invalid board format in JSON file.")
+
+        self.grid = grid
