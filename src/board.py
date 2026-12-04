@@ -1,3 +1,5 @@
+import json
+
 class Board:
     """
     7x7 grid for the "Marelle" game
@@ -11,11 +13,11 @@ class Board:
         self.grid: list[list[int]] = [
             [ 0, -1, -1, 0, -1, -1, 0 ],
             [ -1, 0, -1, 0, -1, 0, -1 ],
-            [ -1, -1, 2, 1, 0, -1, -1 ],
+            [ -1, -1, 0, 0, 0, -1, -1 ],
             [ 0, 0, 0,  -1, 0, 0, 0 ],
             [ -1, -1, 0, 0, 0, -1, -1 ],
-            [ -1, 2, -1, 0, -1, 0, -1 ],
-            [ 1, -1, -1, 0, -1, -1, 0 ]
+            [ -1, 0, -1, 0, -1, 0, -1 ],
+            [ 0, -1, -1, 0, -1, -1, 0 ]
         ]
     
     def get(self, row: int, col: int) -> int:
@@ -60,10 +62,10 @@ class Board:
 
             print(self)
 
-            # Si trois en ligne ou colonne, suppression de la pièce qu'on veut
+            # If three in a row or column, remove the chosen enemy piece
             self.verifyMoulinAndRemovePiece(playerPlaying, emptyCell)
 
-            # passage à l'autre joueur
+            # switch to the other player
             playerPlaying = 2 if playerPlaying == 1 else 1
 
     def announceWinner(self, winner):
@@ -109,13 +111,16 @@ class Board:
             print(f"P{playerPlaying} closed a mill !")
             self.removePiece(enemy, playerPlaying)
 
-    def removePiece(self, enemyId, playerPlaying):
+    def getRemovablePieces(self, enemyId):
         # Pieces in a closed mill are protected, unless all enemy pieces are in a mill
         enemyPieces = [[r, c] for r in range(7) for c in range(7) if self.grid[r][c] == enemyId]
         removable = [p for p in enemyPieces if not self.isInMill(p[0], p[1])]
         if len(removable) == 0:
             removable = enemyPieces
+        return removable
 
+    def removePiece(self, enemyId, playerPlaying):
+        removable = self.getRemovablePieces(enemyId)
         piece = self.parse_cell(input(f"P{playerPlaying} : Pick the enemy piece you want to remove (A-G/1-7) : "))
         while piece == None or piece not in removable:
             piece = self.parse_cell(input(f"P{playerPlaying} : Could you enter a removable enemy piece (A-G/1-7) "))
@@ -260,3 +265,28 @@ class Board:
             return True
         else:
             return False
+
+    """Persistence (JSON)"""
+    def save_to_json(self, filepath: str = "board_state.json", state: dict | None = None) -> None:
+        data = {
+            "grid": self.grid,
+            **(state or {})
+        }
+        with open(filepath, "w", encoding="utf-8") as f:
+            json.dump(data, f, indent=4)
+
+    def load_from_json(self, filepath: str = "board_state.json") -> dict:
+        with open(filepath, "r", encoding="utf-8") as f:
+            data = json.load(f)
+
+        grid = data.get("grid")
+        if (
+            not isinstance(grid, list)
+            or len(grid) != 7
+            or any(not isinstance(row, list) or len(row) != 7 for row in grid)
+            or any(cell not in (-1, 0, 1, 2) for row in grid for cell in row)
+        ):
+            raise ValueError("Invalid board format in JSON file.")
+
+        self.grid = grid
+        return data
