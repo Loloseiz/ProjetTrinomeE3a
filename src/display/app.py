@@ -98,7 +98,6 @@ class App:
     def start_new_game(self, mode):
         """Reset the game state and show the game screen."""
         self.game_mode = mode
-        # Placeholder values until the game logic (back-end) provides them
         self.board = Board()
         self.player_1 = PlayerInfo("J1", WHITE_COLOR, WHITE_COLOR_NAME, pieces_in_hand=STARTING_PIECES, captured=0)
         self.player_2 = PlayerInfo("J2", BLACK_COLOR, BLACK_COLOR_NAME, pieces_in_hand=STARTING_PIECES, captured=0)
@@ -114,18 +113,43 @@ class App:
         self.start_new_game(MODE_PLAYER_VS_PLAYER)
 
     def on_play_vs_bot(self):
-        self.start_new_game(MODE_PLAYER_VS_BOT)
+        self.notification.show("Mode bot indisponible")
 
-    # TODO back-end: call the real load function, fill self.board, self.player_1,
-    # self.player_2, self.current_player and self.game_mode with the loaded values,
-    # then switch to GAME_SCREEN. Show the error with self.notification if it fails.
     def on_load(self):
-        self.notification.show("Chargement indisponible")
+        board = Board()
+        try:
+            data = board.load_from_json()
+        except (OSError, ValueError):
+            self.notification.show("Aucune partie à charger")
+            return
+        self.start_new_game(MODE_PLAYER_VS_PLAYER)
+        self.board = board
+        pieces_in_hand = data.get("pieces_in_hand", [0, 0])
+        scores = data.get("scores", [0, 0])
+        for player, in_hand, score in zip((self.player_1, self.player_2), pieces_in_hand, scores):
+            player.pieces_in_hand = in_hand
+            player.score = score
+        self.player_1.captured = STARTING_PIECES - self.player_2.pieces_in_hand - board.countPieces(BLACK_PIECE)
+        self.player_2.captured = STARTING_PIECES - self.player_1.pieces_in_hand - board.countPieces(WHITE_PIECE)
+        if data.get("current_player") == BLACK_PIECE:
+            self.current_player = self.player_2
+        self.update_mills()
+        self.notification.show("Partie chargée")
 
-    # TODO back-end: call the real save function, then show
-    # "Partie sauvegardée" (or the error). Keep messages short (~300 px free).
     def on_save(self):
-        self.notification.show("Sauvegarde indisponible")
+        if self.capture_cells:
+            self.notification.show("Prenez d'abord un pion")
+            return
+        try:
+            self.board.save_to_json(state={
+                "current_player": self.piece_of(self.current_player),
+                "pieces_in_hand": [self.player_1.pieces_in_hand, self.player_2.pieces_in_hand],
+                "scores": [self.player_1.score, self.player_2.score],
+            })
+        except OSError:
+            self.notification.show("Erreur de sauvegarde")
+            return
+        self.notification.show("Partie sauvegardée")
 
     def on_help(self):
         self.current_screen = HELP_SCREEN
@@ -139,7 +163,6 @@ class App:
         self.start_new_game(self.game_mode)
         self.player_1.score, self.player_2.score = scores
 
-    # TODO back-end: call this when a player wins, after updating their score.
     def end_game(self, winner):
         """Show the end screen; winner is self.player_1 or self.player_2."""
         self.winner = winner
@@ -150,18 +173,70 @@ class App:
 
     # ---------- Board selection and highlights ----------
 
+    def piece_of(self, player):
+        return WHITE_PIECE if player is self.player_1 else BLACK_PIECE
+
+    def opponent(self):
+        return self.player_2 if self.current_player is self.player_1 else self.player_1
+
+    def is_flying(self):
+        return self.current_player.pieces_in_hand == 0 and self.board.countPieces(self.piece_of(self.current_player)) == 3
+
     def on_board_click(self, position):
-        """Select the clicked piece if it can be moved, otherwise unselect."""
+        """Place, move or take a piece according to the clicked cell."""
         cell = pixel_to_cell(self.screen, self.board, position)
-        own_piece = WHITE_PIECE if self.current_player is self.player_1 else BLACK_PIECE
-        # Pieces can only be moved once they have all been placed
-        if cell and self.current_player.pieces_in_hand == 0 and self.board.get(*cell) == own_piece:
+        if cell is None:
+            self.selected_cell = None
+        elif self.capture_cells:
+            if cell in self.capture_cells:
+                self.take_piece(cell)
+        elif self.current_player.pieces_in_hand > 0:
+            if self.board.isValidEmptyCell(*cell):
+                self.current_player.pieces_in_hand -= 1
+                self.play(None, cell)
+        elif self.selected_cell and cell in self.get_possible_cells():
+            self.play(self.selected_cell, cell)
+        elif self.board.get(*cell) == self.piece_of(self.current_player) and self.board.canPieceMove(cell, self.is_flying()):
             self.selected_cell = cell
         else:
             self.selected_cell = None
-        # TODO back-end: place, move or take a piece according to the clicked cell,
-        # then set self.last_move and self.mills. Fill self.capture_cells when a
-        # piece can be taken (empty it afterwards).
+
+    def play(self, start, end):
+        if start is not None:
+            self.board.grid[start[0]][start[1]] = EMPTY_CELL
+        self.board.grid[end[0]][end[1]] = self.piece_of(self.current_player)
+        self.last_move = (start, end)
+        self.selected_cell = None
+        self.update_mills()
+        if self.board.isInMill(*end):
+            enemy = self.piece_of(self.opponent())
+            self.capture_cells = [tuple(piece) for piece in self.board.getRemovablePieces(enemy)]
+        if not self.capture_cells:
+            self.next_turn()
+
+    def take_piece(self, cell):
+        self.board.grid[cell[0]][cell[1]] = EMPTY_CELL
+        self.current_player.captured += 1
+        self.capture_cells = []
+        self.update_mills()
+        self.next_turn()
+
+    def update_mills(self):
+        self.mills = [
+            mill for mill in self.board.getMills()
+            if self.board.get(*mill[0]) > 0 and all(self.board.get(*cell) == self.board.get(*mill[0]) for cell in mill)
+        ]
+
+    def next_turn(self):
+        self.current_player = self.opponent()
+        piece = self.piece_of(self.current_player)
+        if self.current_player.pieces_in_hand == 0 and (
+            self.board.countPieces(piece) < 3
+            or not self.board.hasMovablePiece(piece, self.is_flying())
+        ):
+            winner = self.opponent()
+            winner.score += 1
+            self.end_game(winner)
 
     def get_possible_cells(self):
         """Return the (row, col) cells to outline in green."""
@@ -175,8 +250,14 @@ class App:
                 if self.board.get(row, col) == EMPTY_CELL
             ]
         if self.selected_cell:
-            # TODO back-end: return the cells where self.selected_cell can move
-            return []
+            flying = self.is_flying()
+            return [
+                (row, col)
+                for row in range(GRID_SIZE)
+                for col in range(GRID_SIZE)
+                if self.board.isValidEmptyCell(row, col)
+                and self.board.isMovablePiece(self.selected_cell, (row, col), flying)
+            ]
         return []
 
     def get_instruction(self):
