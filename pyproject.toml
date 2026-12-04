@@ -4,7 +4,9 @@ version = "0.1.0"
 description = "Add your description here"
 readme = "README.md"
 authors = [
-    { name = "Lorenzo CERRONE", email = "lorenzocerrone@hotmail.fr" }
+    { name = "Paul BARRETEAU", email = "paul.barreteau@reseau.eso.fr" },
+    { name = "Lorenzo CERRONE", email = "lorenzo.cerrone@reseau.eseo.fr" },
+    { name = "Elouan GACHET", email = "elouan.gachet@reseau.eseo.fr" }
 ]
 requires-python = ">=3.12"
 dependencies = [
