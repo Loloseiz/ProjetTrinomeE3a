@@ -17,6 +17,7 @@ from .constants import (
     BLACK_COLOR_NAME,
     BLACK_PIECE,
     BUTTON_HEIGHT,
+    BUTTON_SPACING,
     BUTTON_WIDTH,
     CAPTURE_COLOR,
     EMPTY_CELL,
@@ -81,7 +82,9 @@ class App:
         self.end_screen = EndScreen(self.screen, self.on_replay, self.on_menu)
 
         save_rect = pygame.Rect(MARGIN, WINDOW_HEIGHT - MARGIN - BUTTON_HEIGHT, BUTTON_WIDTH, BUTTON_HEIGHT)
+        backToMenu_rect = save_rect.move(0, -(BUTTON_HEIGHT + BUTTON_SPACING))   # just above "Sauvegarder"
         self.save_button = Button(save_rect, "Sauvegarder", self.on_save)
+        self.backToMenu_button = Button(backToMenu_rect, "Retour au menu", self.on_back_to_menu)
 
         self.board = None
         self.player_1 = None
@@ -137,9 +140,10 @@ class App:
         self.notification.show("Partie chargée")
 
     def on_save(self):
+        """Save the game; return True if it worked."""
         if self.capture_cells:
             self.notification.show("Prenez d'abord un pion")
-            return
+            return False
         try:
             self.board.save_to_json(state={
                 "current_player": self.piece_of(self.current_player),
@@ -148,8 +152,14 @@ class App:
             })
         except OSError:
             self.notification.show("Erreur de sauvegarde")
-            return
+            return False
         self.notification.show("Partie sauvegardée")
+        return True
+
+    def on_back_to_menu(self):
+        """Save, then go to the menu; stay in the game if the save failed."""
+        if self.on_save():
+            self.on_menu()
 
     def on_help(self):
         self.current_screen = HELP_SCREEN
@@ -281,6 +291,7 @@ class App:
             self.end_screen.handle_event(event)
         else:
             self.save_button.handle_event(event)
+            self.backToMenu_button.handle_event(event)
             if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
                 self.on_board_click(event.pos)
 
@@ -305,6 +316,7 @@ class App:
         draw_player_panel(self.screen, self.font, self.player_1, LEFT)
         draw_player_panel(self.screen, self.font, self.player_2, RIGHT)
         self.save_button.draw(self.screen, self.menu_font)
+        self.backToMenu_button.draw(self.screen, self.menu_font)
         if self.winner:
             self.end_screen.draw(self.screen, self.title_font, self.menu_font, self.winner)
 
