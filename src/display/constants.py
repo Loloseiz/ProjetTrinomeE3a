@@ -82,6 +82,8 @@ END_BUTTONS_TOP = 380            # y position of the first end screen button
 HELP_TITLE_TOP = 60
 HELP_TEXT_TOP = 120
 HELP_TEXT_LEFT = 140
+HELP_LINE_SPACING = 1.6          # distance between two lines, in line heights
+LINK_COLOR = "blue"              # clickable link of the help screen
 
 # Notification (temporary message in the bottom-right corner)
 NOTIFICATION_DURATION_MS = 3000  # how long a message stays on screen
